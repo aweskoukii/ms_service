@@ -1,0 +1,11 @@
+# Contexte de build = racine du projet
+.git
+.gitignore
+.idea
+**/target
+**/*.iml
+docs
+*.pptx
+*.zip
+*.log
+.DS_Store

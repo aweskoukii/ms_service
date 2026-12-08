@@ -1,0 +1,38 @@
+server:
+  port: 9000
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # Routage dynamique: /{serviceId}/** resolu via Eureka
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      # Routes "propres" pour le client (lb:// = repartition de charge via Eureka)
+      routes:
+        - id: ms-candidats
+          uri: lb://ms-candidats
+          predicates:
+            - Path=/api/candidats/**
+        - id: ms-reservation
+          uri: lb://ms-reservation
+          predicates:
+            - Path=/api/reservations/**
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+
+eureka:
+  instance:
+    instance-id: ${spring.application.name}:${server.port}
+    prefer-ip-address: true
+  client:
+    service-url:
+      # In Docker, EUREKA_URL=http://eureka-server:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}

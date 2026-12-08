@@ -1,0 +1,162 @@
+# =============================================================================
+# Orchestration complete du projet microservices
+#
+#   docker compose up --build -d     # demarrage en une commande
+#   docker compose ps                # etat des conteneurs
+#   docker compose logs -f           # journaux
+#   docker compose down              # arret + suppression
+#
+# Ordre de demarrage garanti :
+#   eureka-server (healthy) -> ms-candidats x2, ms-reservation, api-gateway
+#
+# Tous les services communiquent par leur NOM DE CONTENEUR sur le reseau
+# "ms-net" (jamais localhost entre conteneurs).
+# =============================================================================
+name: projet-ms
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Annuaire de service - demarre en premier
+  # ---------------------------------------------------------------------------
+  eureka-server:
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    image: projet-ms/eureka-server:1.0.0
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    networks:
+      - ms-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8761/"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Instance 1 du service "student" (= ms-candidats)
+  # ---------------------------------------------------------------------------
+  ms-candidats-1:
+    build:
+      context: .
+      dockerfile: ms-candidats/Dockerfile
+    image: projet-ms/ms-candidats:1.0.0
+    container_name: ms-candidats-1
+    environment:
+      SERVER_PORT: "8081"
+      INSTANCE_ID: "candidats-1"
+      # Nom de conteneur, pas localhost
+      EUREKA_URL: "http://eureka-server:8761/eureka/"
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/api/candidats/info || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+    networks:
+      - ms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Instance 2 du service "student" - meme image, port different
+  # ---------------------------------------------------------------------------
+  ms-candidats-2:
+    build:
+      context: .
+      dockerfile: ms-candidats/Dockerfile
+    image: projet-ms/ms-candidats:1.0.0
+    container_name: ms-candidats-2
+    environment:
+      SERVER_PORT: "8082"
+      INSTANCE_ID: "candidats-2"
+      EUREKA_URL: "http://eureka-server:8761/eureka/"
+    ports:
+      - "8082:8082"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/api/candidats/info || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+    networks:
+      - ms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Service de reservation - appelle ms-candidats via OpenFeign
+  # ---------------------------------------------------------------------------
+  ms-reservation:
+    build:
+      context: .
+      dockerfile: ms-reservation/Dockerfile
+    image: projet-ms/ms-reservation:1.0.0
+    container_name: ms-reservation
+    environment:
+      SERVER_PORT: "8083"
+      EUREKA_URL: "http://eureka-server:8761/eureka/"
+    ports:
+      - "8083:8083"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/api/reservations || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+    networks:
+      - ms-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Passerelle d'entree - routage dynamique + repartition de charge
+  # ---------------------------------------------------------------------------
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    image: projet-ms/api-gateway:1.0.0
+    container_name: api-gateway
+    environment:
+      SERVER_PORT: "9000"
+      EUREKA_URL: "http://eureka-server:8761/eureka/"
+    ports:
+      - "9000:9000"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      ms-candidats-1:
+        condition: service_healthy
+      ms-candidats-2:
+        condition: service_healthy
+      ms-reservation:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9000/api/candidats/info || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    networks:
+      - ms-net
+    restart: unless-stopped
+
+# -----------------------------------------------------------------------------
+# Reseau commun : resolution DNS automatique par nom de conteneur
+# -----------------------------------------------------------------------------
+networks:
+  ms-net:
+    driver: bridge

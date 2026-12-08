@@ -1,0 +1,48 @@
+### Lister les candidats (via la gateway)
+GET http://localhost:9000/api/candidats
+
+### Instance qui a repondu (repartition de charge)
+GET http://localhost:9000/api/candidats/info
+
+### Un candidat
+GET http://localhost:9000/api/candidats/1
+
+### Creer un candidat
+POST http://localhost:9000/api/candidats
+Content-Type: application/json
+
+{
+  "nom": "Mansour",
+  "prenom": "Wael",
+  "email": "wael@mail.com"
+}
+
+### Creer une reservation (candidat 1 existe) -> appel OpenFeign
+POST http://localhost:9000/api/reservations
+Content-Type: application/json
+
+{
+  "candidatId": 1,
+  "dateReservation": "2026-12-01T10:00:00"
+}
+
+### Reservation avec candidat inexistant -> 404
+POST http://localhost:9000/api/reservations
+Content-Type: application/json
+
+{
+  "candidatId": 999,
+  "dateReservation": "2026-12-01T10:00:00"
+}
+
+### Lister les reservations
+GET http://localhost:9000/api/reservations
+
+### Reservations d'un candidat
+GET http://localhost:9000/api/reservations/candidat/1
+
+### Changer le statut
+PATCH http://localhost:9000/api/reservations/1/statut?statut=CONFIRMEE
+
+### Routage dynamique par nom de service (discovery locator)
+GET http://localhost:9000/ms-candidats/api/candidats
